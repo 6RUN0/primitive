@@ -9,6 +9,18 @@ state of `master` before the first release of this fork. Entries marked
 
 ## [Unreleased]
 
+## [0.1.0-rc3] - 2026-12-22
+
+### Changed
+
+- Triangle search reuses candidates and saves vertex coordinates instead of
+  allocating a copy for every move. Rotated ellipses reuse the path buffer
+  and precomputed sines and cosines. Both modes allocate less memory per step.
+- When estimating scores for triangles, rectangles, circles and axis-aligned
+  ellipses, the search computes blend coefficients once per shape instead of
+  once per scanline.
+- Update `golang.org/x/image` to v0.49.0.
+
 ## [0.1.0-rc2] - 2026-12-22
 
 ### Security
@@ -143,6 +155,7 @@ state of `master` before the first release of this fork. Entries marked
 - Release archives carry build provenance attestations, checked with
   `gh attestation verify`. The image has none.
 
-[Unreleased]: https://github.com/6RUN0/primitive/compare/v0.1.0-rc2...master
+[Unreleased]: https://github.com/6RUN0/primitive/compare/v0.1.0-rc3...master
+[0.1.0-rc3]: https://github.com/6RUN0/primitive/releases/tag/v0.1.0-rc3
 [0.1.0-rc2]: https://github.com/6RUN0/primitive/releases/tag/v0.1.0-rc2
 [0.1.0-rc1]: https://github.com/6RUN0/primitive/releases/tag/v0.1.0-rc1

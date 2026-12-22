@@ -9,6 +9,19 @@ English: [CHANGELOG.md](CHANGELOG.md).
 
 ## [Unreleased]
 
+## [0.1.0-rc3] - 2026-12-22
+
+### Changed
+
+- При поиске треугольников программа повторно использует кандидатов и сохраняет
+  координаты вершин вместо создания копии на каждом шаге. Для повёрнутых эллипсов
+  программа повторно использует буфер контура и заранее вычисленные
+  синусы и косинусы. В обоих режимах на шаг поиска выделяется меньше памяти.
+- При приближённой оценке треугольников, прямоугольников, кругов и эллипсов
+  без поворота программа вычисляет коэффициенты смешивания один раз на фигуру,
+  а не на каждую строку растра.
+- Версия `golang.org/x/image` - v0.49.0.
+
 ## [0.1.0-rc2] - 2026-12-22
 
 ### Security
@@ -138,6 +151,7 @@ English: [CHANGELOG.md](CHANGELOG.md).
 - Архивы выпусков несут attestation происхождения сборки, проверка -
   `gh attestation verify`. У образа её нет.
 
-[Unreleased]: https://github.com/6RUN0/primitive/compare/v0.1.0-rc2...master
+[Unreleased]: https://github.com/6RUN0/primitive/compare/v0.1.0-rc3...master
+[0.1.0-rc3]: https://github.com/6RUN0/primitive/releases/tag/v0.1.0-rc3
 [0.1.0-rc2]: https://github.com/6RUN0/primitive/releases/tag/v0.1.0-rc2
 [0.1.0-rc1]: https://github.com/6RUN0/primitive/releases/tag/v0.1.0-rc1
