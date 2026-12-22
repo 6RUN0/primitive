@@ -10,14 +10,15 @@ import (
 // Worker runs one search with its own buffers and random stream, so that workers
 // share only read access to the target and the current picture.
 type Worker struct {
-	W, H       int
-	Target     *image.RGBA
-	Current    *image.RGBA
-	Rasterizer *raster.Rasterizer
-	Lines      []Scanline
-	Rnd        *rand.Rand
-	Score      float64
-	Counter    int
+	W, H        int
+	Target      *image.RGBA
+	Current     *image.RGBA
+	Rasterizer  *raster.Rasterizer
+	Lines       []Scanline
+	ellipsePath raster.Path
+	Rnd         *rand.Rand
+	Score       float64
+	Counter     int
 	// tables and isOpaque are set by NewModel. nil tables select the pixel kernels.
 	tables   *pixelTables
 	isOpaque bool
@@ -54,6 +55,10 @@ func (worker *Worker) Energy(shape Shape, alpha int) float64 {
 	worker.Counter++
 	lines := shape.Rasterize()
 	if worker.isEstimating {
+		switch shape.(type) {
+		case *Triangle, *Rectangle, *RotatedRectangle, *Ellipse:
+			return worker.estimateFullCoverage(lines, alpha)
+		}
 		return worker.estimateEnergy(lines, alpha)
 	}
 	var color Color
@@ -80,7 +85,11 @@ func (worker *Worker) BestHillClimbState(t ShapeType, a, n, age, m int, maxQuadW
 	for i := 0; i < m; i++ {
 		state := worker.BestRandomState(t, a, n, maxQuadWidth)
 		before := state.Energy()
-		state = HillClimb(state, age).(*State)
+		if triangle, ok := state.Shape.(*Triangle); ok {
+			triangle.climb(state, age)
+		} else {
+			state = HillClimb(state, age).(*State)
+		}
 		energy := worker.finalEnergy(state)
 		vv("%dx random: %.6f -> %dx hill climb: %.6f\n", n, before, age, energy)
 		if i == 0 || energy < bestEnergy {
@@ -106,6 +115,19 @@ func (worker *Worker) finalEnergy(state *State) float64 {
 
 // BestRandomState returns the best of n random shapes of type t.
 func (worker *Worker) BestRandomState(t ShapeType, a, n int, maxQuadWidth float64) *State {
+	if t == ShapeTypeTriangle && n > 0 {
+		best := worker.RandomState(t, a, maxQuadWidth)
+		best.Energy()
+		candidate := &Triangle{Worker: worker}
+		for i := 1; i < n; i++ {
+			candidate.randomize()
+			if score := worker.Energy(candidate, best.Alpha); score < best.Score {
+				*best.Shape.(*Triangle) = *candidate
+				best.Score = score
+			}
+		}
+		return best
+	}
 	var bestEnergy float64
 	var bestState *State
 	for i := 0; i < n; i++ {

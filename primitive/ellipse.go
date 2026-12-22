@@ -5,7 +5,6 @@ import (
 	"math"
 
 	"github.com/fogleman/gg"
-	"github.com/golang/freetype/raster"
 )
 
 // Ellipse is an axis-aligned ellipse. With Circle set both radii move together.
@@ -114,6 +113,33 @@ type RotatedEllipse struct {
 	Angle  float64
 }
 
+const rotatedEllipseSegmentCount = 16
+
+type ellipseSegment struct {
+	startCos, startSin     float64
+	controlCos, controlSin float64
+	endCos, endSin         float64
+}
+
+var rotatedEllipseSegments = buildEllipseSegments()
+
+func buildEllipseSegments() [rotatedEllipseSegmentCount]ellipseSegment {
+	var segments [rotatedEllipseSegmentCount]ellipseSegment
+	for i := range segments {
+		p1 := float64(i+0) / rotatedEllipseSegmentCount
+		p2 := float64(i+1) / rotatedEllipseSegmentCount
+		a1 := p1 * 2 * math.Pi
+		a2 := p2 * 2 * math.Pi
+		controlAngle := a1 + (a2-a1)/2
+		segments[i] = ellipseSegment{
+			math.Cos(a1), math.Sin(a1),
+			math.Cos(controlAngle), math.Sin(controlAngle),
+			math.Cos(a2), math.Sin(a2),
+		}
+	}
+	return segments
+}
+
 // NewRandomRotatedEllipse returns a rotated ellipse with random center, radii up
 // to 32 and angle.
 func NewRandomRotatedEllipse(worker *Worker) *RotatedEllipse {
@@ -173,28 +199,32 @@ func (c *RotatedEllipse) Mutate() {
 
 // Rasterize returns the covered scanlines, cropped to the image.
 func (c *RotatedEllipse) Rasterize() []Scanline {
-	var path raster.Path
-	const n = 16
-	for i := 0; i < n; i++ {
-		p1 := float64(i+0) / n
-		p2 := float64(i+1) / n
-		a1 := p1 * 2 * math.Pi
-		a2 := p2 * 2 * math.Pi
-		x0 := c.Rx * math.Cos(a1)
-		y0 := c.Ry * math.Sin(a1)
-		x1 := c.Rx * math.Cos(a1+(a2-a1)/2)
-		y1 := c.Ry * math.Sin(a1+(a2-a1)/2)
-		x2 := c.Rx * math.Cos(a2)
-		y2 := c.Ry * math.Sin(a2)
+	path := c.Worker.ellipsePath[:0]
+	angle := radians(c.Angle)
+	angleCos, angleSin := math.Cos(angle), math.Sin(angle)
+	for i, segment := range rotatedEllipseSegments {
+		x0 := c.Rx * segment.startCos
+		y0 := c.Ry * segment.startSin
+		x1 := c.Rx * segment.controlCos
+		y1 := c.Ry * segment.controlSin
+		x2 := c.Rx * segment.endCos
+		y2 := c.Ry * segment.endSin
 		cx := 2*x1 - x0/2 - x2/2
 		cy := 2*y1 - y0/2 - y2/2
-		x0, y0 = rotate(x0, y0, radians(c.Angle))
-		cx, cy = rotate(cx, cy, radians(c.Angle))
-		x2, y2 = rotate(x2, y2, radians(c.Angle))
+		cx, cy = rotateWithTrig(cx, cy, angleCos, angleSin)
+		x2, y2 = rotateWithTrig(x2, y2, angleCos, angleSin)
 		if i == 0 {
+			x0, y0 = rotateWithTrig(x0, y0, angleCos, angleSin)
 			path.Start(fixp(x0+c.X, y0+c.Y))
 		}
 		path.Add2(fixp(cx+c.X, cy+c.Y), fixp(x2+c.X, y2+c.Y))
 	}
+	c.Worker.ellipsePath = path
 	return fillPath(c.Worker, path)
+}
+
+func rotateWithTrig(x, y, angleCos, angleSin float64) (rx, ry float64) {
+	rx = x*angleCos - y*angleSin
+	ry = x*angleSin + y*angleCos
+	return
 }

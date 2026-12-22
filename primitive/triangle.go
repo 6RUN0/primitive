@@ -16,6 +16,13 @@ type Triangle struct {
 
 // NewRandomTriangle returns a valid triangle near a random point.
 func NewRandomTriangle(worker *Worker) *Triangle {
+	t := &Triangle{Worker: worker}
+	t.randomize()
+	return t
+}
+
+func (t *Triangle) randomize() {
+	worker := t.Worker
 	rnd := worker.Rnd
 	x1 := rnd.Intn(worker.W)
 	y1 := rnd.Intn(worker.H)
@@ -23,9 +30,27 @@ func NewRandomTriangle(worker *Worker) *Triangle {
 	y2 := y1 + rnd.Intn(31) - 15
 	x3 := x1 + rnd.Intn(31) - 15
 	y3 := y1 + rnd.Intn(31) - 15
-	t := &Triangle{worker, x1, y1, x2, y2, x3, y3}
+	*t = Triangle{worker, x1, y1, x2, y2, x3, y3}
 	t.Mutate()
-	return t
+}
+
+// A triangle owns no slices. Saving its value keeps rejected moves off the heap.
+func (t *Triangle) climb(state *State, maxAge int) {
+	for age := 0; age < maxAge; age++ {
+		previous := *t
+		t.Mutate()
+		alpha := state.Alpha
+		if state.MutateAlpha {
+			alpha = clampInt(alpha+t.Worker.Rnd.Intn(21)-10, 1, 255)
+		}
+		score := t.Worker.Energy(t, alpha)
+		if score >= state.Score {
+			*t = previous
+			continue
+		}
+		state.Alpha, state.Score = alpha, score
+		age = -1
+	}
 }
 
 // Draw adds the shape to the path of dc; dc applies the scale.
@@ -76,6 +101,23 @@ func (t *Triangle) Mutate() {
 
 // Valid requires all angles above 15 degrees.
 func (t *Triangle) Valid() bool {
+	// All vertices share |cross|, so the largest dot gives the smallest angle.
+	// 1/4 < tan(15 degrees) < 1/3. Keep the angle test near the cutoff for ties.
+	ux, uy := float64(t.X2-t.X1), float64(t.Y2-t.Y1)
+	vx, vy := float64(t.X3-t.X1), float64(t.Y3-t.Y1)
+	wx, wy := float64(t.X3-t.X2), float64(t.Y3-t.Y2)
+	cross := math.Abs(ux*vy - uy*vx)
+	dot := max(ux*vx+uy*vy, -ux*wx-uy*wy, vx*wx+vy*wy)
+	if 4*cross <= dot {
+		return false
+	}
+	if 3*cross >= dot {
+		return true
+	}
+	return t.validByAngles()
+}
+
+func (t *Triangle) validByAngles() bool {
 	const minDegrees = 15
 	var a1, a2, a3 float64
 	{

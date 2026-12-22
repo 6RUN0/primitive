@@ -151,10 +151,56 @@ func (worker *Worker) estimateEnergy(lines []Scanline, alpha int) float64 {
 			c := float64(last.current[channel] - first.current[channel])
 			cc := float64(last.currentSquared[channel] - first.currentSquared[channel])
 			tc := float64(last.targetCurrent[channel] - first.targetCurrent[channel])
-			delta += 2*(1-k)*tc - 2*q[channel]*t + (k*k-1)*cc + 2*k*q[channel]*c + pixels*q[channel]*q[channel] +
-				t - k*c - pixels*q[channel] + pixels/3
+			delta += estimateChannel(t, c, cc, tc, k, q[channel], pixels)
 		}
 	}
+	return worker.estimatedScore(delta)
+}
+
+// Full coverage makes the blend coefficients constant across the shape.
+// Keep the order of the floating-point additions: regrouping them can break ties.
+func (worker *Worker) estimateFullCoverage(lines []Scanline, alpha int) float64 {
+	tables := worker.tables
+	stride := tables.width + 1
+	var tr, tg, tb, cr, cg, cb, count int64
+	for _, line := range lines {
+		row := tables.totals[line.Y*stride : (line.Y+1)*stride]
+		first, last := &row[line.X1], &row[line.X2+1]
+		tr += int64(last.target[0] - first.target[0])
+		tg += int64(last.target[1] - first.target[1])
+		tb += int64(last.target[2] - first.target[2])
+		cr += int64(last.current[0] - first.current[0])
+		cg += int64(last.current[1] - first.current[1])
+		cb += int64(last.current[2] - first.current[2])
+		count += int64(line.X2 - line.X1 + 1)
+	}
+	a := int64(0x101 * 255 / alpha)
+	color := meanColor((tr-cr)*a+cr*0x101, (tg-cg)*a+cg*0x101, (tb-cb)*a+cb*0x101, count, alpha)
+	sr, sg, sb, sa := color.NRGBA().RGBA()
+	k := float64((0xffff-sa)*0x101) / (0xffff << 8)
+	q := [3]float64{float64(sr) / 256, float64(sg) / 256, float64(sb) / 256}
+	var delta float64
+	for _, line := range lines {
+		row := tables.totals[line.Y*stride : (line.Y+1)*stride]
+		first, last := &row[line.X1], &row[line.X2+1]
+		pixels := float64(line.X2 - line.X1 + 1)
+		for channel, blend := range q {
+			t := float64(last.target[channel] - first.target[channel])
+			c := float64(last.current[channel] - first.current[channel])
+			cc := float64(last.currentSquared[channel] - first.currentSquared[channel])
+			tc := float64(last.targetCurrent[channel] - first.targetCurrent[channel])
+			delta += estimateChannel(t, c, cc, tc, k, blend, pixels)
+		}
+	}
+	return worker.estimatedScore(delta)
+}
+
+func estimateChannel(t, c, cc, tc, k, q, pixels float64) float64 {
+	return 2*(1-k)*tc - 2*q*t + (k*k-1)*cc + 2*k*q*c + pixels*q*q +
+		t - k*c - pixels*q + pixels/3
+}
+
+func (worker *Worker) estimatedScore(delta float64) float64 {
 	scaledScore := worker.Score * 255
 	pixelChannels := float64(worker.W * worker.H * 4)
 	// The estimate of a pixel is positive, so only float rounding of a score near 0
