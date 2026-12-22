@@ -9,6 +9,12 @@ state of `master` before the first release of this fork. Entries marked
 
 ## [Unreleased]
 
+## [0.1.0-rc2] - 2026-12-22
+
+### Security
+
+- Build the CLI and container with Go 1.27.5 to include standard library fixes.
+
 ## [0.1.0-rc1] - 2026-11-06
 
 ### Added
@@ -137,5 +143,6 @@ state of `master` before the first release of this fork. Entries marked
 - Release archives carry build provenance attestations, checked with
   `gh attestation verify`. The image has none.
 
-[Unreleased]: https://github.com/6RUN0/primitive/compare/v0.1.0-rc1...master
+[Unreleased]: https://github.com/6RUN0/primitive/compare/v0.1.0-rc2...master
+[0.1.0-rc2]: https://github.com/6RUN0/primitive/releases/tag/v0.1.0-rc2
 [0.1.0-rc1]: https://github.com/6RUN0/primitive/releases/tag/v0.1.0-rc1

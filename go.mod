@@ -2,7 +2,7 @@ module github.com/6RUN0/primitive
 
 go 1.27.0
 
-toolchain go1.27.3
+toolchain go1.27.5
 
 require (
 	github.com/fogleman/gg v1.3.0
